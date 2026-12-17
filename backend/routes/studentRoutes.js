@@ -1,10 +1,10 @@
-
 const express = require("express");
 
 const {
   createStudent,
   getStudents,
   getStudentById,
+  updateStudent,
   deleteStudent,
   getStudentDashboard,
 } = require("../controllers/studentController");
@@ -14,7 +14,7 @@ const authorizeRoles = require("../middleware/roleMiddleware");
 
 const router = express.Router();
 
-// Student Dashboard — Student only
+// Student Dashboard
 router.get(
   "/dashboard",
   protect,
@@ -22,7 +22,7 @@ router.get(
   getStudentDashboard
 );
 
-// Create student — Admin only
+// Create Student
 router.post(
   "/",
   protect,
@@ -30,7 +30,7 @@ router.post(
   createStudent
 );
 
-// Get all students — Admin and Teacher
+// Get All Students
 router.get(
   "/",
   protect,
@@ -38,7 +38,7 @@ router.get(
   getStudents
 );
 
-// Get single student — Admin and Teacher
+// Get Single Student
 router.get(
   "/:id",
   protect,
@@ -46,7 +46,15 @@ router.get(
   getStudentById
 );
 
-// Delete student — Admin only
+// Update Student
+router.put(
+  "/:id",
+  protect,
+  authorizeRoles("admin"),
+  updateStudent
+);
+
+// Delete Student
 router.delete(
   "/:id",
   protect,

@@ -1,8 +1,10 @@
+
 const express = require("express");
 
 const {
   createAttendance,
   getAttendances,
+  getMyAttendance,
   getAttendanceById,
   updateAttendance,
   deleteAttendance,
@@ -12,6 +14,14 @@ const protect = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
 
 const router = express.Router();
+
+// Student — Own attendance
+router.get(
+  "/my",
+  protect,
+  authorizeRoles("student"),
+  getMyAttendance
+);
 
 // Create attendance — Admin and Teacher
 router.post(

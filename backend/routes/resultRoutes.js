@@ -1,8 +1,10 @@
+
 const express = require("express");
 
 const {
   createResult,
   getResults,
+  getMyResults,
   getResultById,
   updateResult,
   deleteResult,
@@ -13,7 +15,16 @@ const authorizeRoles = require("../middleware/roleMiddleware");
 
 const router = express.Router();
 
-// Create Result - Admin and Teacher
+// Student — Get own results
+// Keep /my before /:id
+router.get(
+  "/my",
+  protect,
+  authorizeRoles("student"),
+  getMyResults
+);
+
+// Create Result — Admin and Teacher
 router.post(
   "/",
   protect,
@@ -21,21 +32,23 @@ router.post(
   createResult
 );
 
-// Get all Results - Logged-in users
+// Get all Results — Admin and Teacher
 router.get(
   "/",
   protect,
+  authorizeRoles("admin", "teacher"),
   getResults
 );
 
-// Get single Result - Logged-in users
+// Get single Result — Admin and Teacher
 router.get(
   "/:id",
   protect,
+  authorizeRoles("admin", "teacher"),
   getResultById
 );
 
-// Update Result - Admin and Teacher
+// Update Result — Admin and Teacher
 router.put(
   "/:id",
   protect,
@@ -43,7 +56,7 @@ router.put(
   updateResult
 );
 
-// Delete Result - Admin only
+// Delete Result — Admin only
 router.delete(
   "/:id",
   protect,

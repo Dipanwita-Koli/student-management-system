@@ -1,3 +1,4 @@
+
 const express = require("express");
 
 const {
@@ -5,12 +6,21 @@ const {
   getStudents,
   getStudentById,
   deleteStudent,
+  getStudentDashboard,
 } = require("../controllers/studentController");
 
 const protect = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
 
 const router = express.Router();
+
+// Student Dashboard — Student only
+router.get(
+  "/dashboard",
+  protect,
+  authorizeRoles("student"),
+  getStudentDashboard
+);
 
 // Create student — Admin only
 router.post(

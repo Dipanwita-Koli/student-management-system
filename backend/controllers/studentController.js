@@ -1,13 +1,21 @@
-const Student = require("../models/Student");
 
-// Create Student
+const Student = require("../models/Student");
+const Enrollment = require("../models/Enrollment");
+const Attendance = require("../models/Attendance");
+const Result = require("../models/Result");
+const User = require("../models/User");
+const bcrypt = require("bcryptjs");
+
+// Create Student and Login Account
 const createStudent = async (req, res) => {
+  let newUser = null;
+
   try {
     const {
-      user,
       studentId,
       name,
       email,
+      password,
       phone,
       department,
       semester,
@@ -15,7 +23,6 @@ const createStudent = async (req, res) => {
     } = req.body;
 
     if (
-      !user ||
       !studentId ||
       !name ||
       !email ||
@@ -28,8 +35,13 @@ const createStudent = async (req, res) => {
       });
     }
 
+    const normalizedEmail = email.toLowerCase().trim();
+
     const existingStudent = await Student.findOne({
-      $or: [{ studentId }, { email }, { user }],
+      $or: [
+        { studentId },
+        { email: normalizedEmail },
+      ],
     });
 
     if (existingStudent) {
@@ -38,11 +50,43 @@ const createStudent = async (req, res) => {
       });
     }
 
+    let user = await User.findOne({
+      email: normalizedEmail,
+    });
+
+    if (user && user.role !== "student") {
+      return res.status(400).json({
+        message: "This email belongs to another account",
+      });
+    }
+
+    if (!user) {
+      if (!password) {
+        return res.status(400).json({
+          message: "Password is required",
+        });
+      }
+
+      const hashedPassword = await bcrypt.hash(
+        password,
+        10
+      );
+
+      user = await User.create({
+        name,
+        email: normalizedEmail,
+        password: hashedPassword,
+        role: "student",
+      });
+
+      newUser = user;
+    }
+
     const student = await Student.create({
-      user,
+      user: user._id,
       studentId,
       name,
-      email,
+      email: normalizedEmail,
       phone,
       department,
       semester,
@@ -53,7 +97,12 @@ const createStudent = async (req, res) => {
       message: "Student created successfully",
       student,
     });
+
   } catch (error) {
+    if (newUser) {
+      await User.findByIdAndDelete(newUser._id);
+    }
+
     res.status(500).json({
       message: "Server error",
       error: error.message,
@@ -61,7 +110,7 @@ const createStudent = async (req, res) => {
   }
 };
 
-// Get all students
+// Get All Students
 const getStudents = async (req, res) => {
   try {
     const students = await Student.find()
@@ -77,7 +126,7 @@ const getStudents = async (req, res) => {
   }
 };
 
-// Get single student
+// Get Single Student
 const getStudentById = async (req, res) => {
   try {
     const student = await Student.findById(req.params.id)
@@ -91,6 +140,68 @@ const getStudentById = async (req, res) => {
     }
 
     res.status(200).json(student);
+  } catch (error) {
+    res.status(500).json({
+      message: "Server error",
+      error: error.message,
+    });
+  }
+};
+
+// Get Student Dashboard
+const getStudentDashboard = async (req, res) => {
+  try {
+    const student = await Student.findOne({
+      user: req.user.id,
+    }).populate("department", "name code");
+
+    if (!student) {
+      return res.status(404).json({
+        message: "Student profile not found",
+      });
+    }
+
+    const [
+      enrolledCourses,
+      totalAttendance,
+      presentAttendance,
+      resultsPublished,
+    ] = await Promise.all([
+      Enrollment.countDocuments({
+        student: student._id,
+        status: "active",
+      }),
+
+      Attendance.countDocuments({
+        student: student._id,
+      }),
+
+      Attendance.countDocuments({
+        student: student._id,
+        status: "present",
+      }),
+
+      Result.countDocuments({
+        student: student._id,
+      }),
+    ]);
+
+    const attendancePercentage =
+      totalAttendance === 0
+        ? 0
+        : Math.round(
+            (presentAttendance / totalAttendance) * 100
+          );
+
+    res.status(200).json({
+      student,
+      statistics: {
+        enrolledCourses,
+        attendancePercentage,
+        resultsPublished,
+      },
+    });
+
   } catch (error) {
     res.status(500).json({
       message: "Server error",
@@ -115,6 +226,7 @@ const deleteStudent = async (req, res) => {
     res.status(200).json({
       message: "Student deleted successfully",
     });
+
   } catch (error) {
     res.status(500).json({
       message: "Server error",
@@ -127,5 +239,6 @@ module.exports = {
   createStudent,
   getStudents,
   getStudentById,
+  getStudentDashboard,
   deleteStudent,
 };

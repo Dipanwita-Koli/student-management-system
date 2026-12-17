@@ -1,4 +1,6 @@
+
 const Result = require("../models/Result");
+const Student = require("../models/Student");
 
 // Create Result
 const createResult = async (req, res) => {
@@ -67,6 +69,35 @@ const getResults = async (req, res) => {
     const results = await Result.find()
       .populate("student", "studentId name email")
       .populate("course", "courseCode courseName credit");
+
+    res.status(200).json(results);
+  } catch (error) {
+    res.status(500).json({
+      message: "Server error",
+      error: error.message,
+    });
+  }
+};
+
+// Get logged-in student's results only
+const getMyResults = async (req, res) => {
+  try {
+    const student = await Student.findOne({
+      user: req.user.id,
+    });
+
+    if (!student) {
+      return res.status(404).json({
+        message: "Student profile not found",
+      });
+    }
+
+    const results = await Result.find({
+      student: student._id,
+    })
+      .populate("course", "courseCode courseName credit")
+      .populate("student", "studentId name email")
+      .sort({ semester: 1 });
 
     res.status(200).json(results);
   } catch (error) {
@@ -169,6 +200,7 @@ const deleteResult = async (req, res) => {
 module.exports = {
   createResult,
   getResults,
+  getMyResults,
   getResultById,
   updateResult,
   deleteResult,

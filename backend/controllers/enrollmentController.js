@@ -1,6 +1,8 @@
-const Enrollment = require("../models/Enrollment");
 
-// Create Enrollment
+const Enrollment = require("../models/Enrollment");
+const Student = require("../models/Student");
+
+// Create Enrollment — Admin
 const createEnrollment = async (req, res) => {
   try {
     const { student, course, semester } = req.body;
@@ -8,18 +10,6 @@ const createEnrollment = async (req, res) => {
     if (!student || !course || !semester) {
       return res.status(400).json({
         message: "Student, course and semester are required",
-      });
-    }
-
-    const existingEnrollment = await Enrollment.findOne({
-      student,
-      course,
-      semester,
-    });
-
-    if (existingEnrollment) {
-      return res.status(400).json({
-        message: "Student is already enrolled in this course",
       });
     }
 
@@ -34,6 +24,12 @@ const createEnrollment = async (req, res) => {
       enrollment,
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(400).json({
+        message: "Student is already enrolled in this course",
+      });
+    }
+
     res.status(500).json({
       message: "Server error",
       error: error.message,
@@ -41,12 +37,40 @@ const createEnrollment = async (req, res) => {
   }
 };
 
-// Get all enrollments
+// Get all enrollments — Admin and Teacher
 const getEnrollments = async (req, res) => {
   try {
     const enrollments = await Enrollment.find()
       .populate("student", "studentId name email department")
       .populate("course", "courseCode courseName credit semester");
+
+    res.status(200).json(enrollments);
+  } catch (error) {
+    res.status(500).json({
+      message: "Server error",
+      error: error.message,
+    });
+  }
+};
+
+// Get logged-in student's enrollments
+const getMyEnrollments = async (req, res) => {
+  try {
+    const student = await Student.findOne({
+      user: req.user.id,
+    });
+
+    if (!student) {
+      return res.status(404).json({
+        message: "Student profile not found",
+      });
+    }
+
+    const enrollments = await Enrollment.find({
+      student: student._id,
+    })
+      .populate("course", "courseCode courseName credit semester")
+      .populate("student", "studentId name email");
 
     res.status(200).json(enrollments);
   } catch (error) {
@@ -79,7 +103,7 @@ const getEnrollmentById = async (req, res) => {
   }
 };
 
-// Update Enrollment
+// Update Enrollment — Admin
 const updateEnrollment = async (req, res) => {
   try {
     const { student, course, semester, status } = req.body;
@@ -111,7 +135,7 @@ const updateEnrollment = async (req, res) => {
   }
 };
 
-// Delete Enrollment
+// Delete Enrollment — Admin
 const deleteEnrollment = async (req, res) => {
   try {
     const enrollment = await Enrollment.findById(req.params.id);
@@ -138,6 +162,7 @@ const deleteEnrollment = async (req, res) => {
 module.exports = {
   createEnrollment,
   getEnrollments,
+  getMyEnrollments,
   getEnrollmentById,
   updateEnrollment,
   deleteEnrollment,

@@ -1,3 +1,4 @@
+
 const express = require("express");
 
 const {
@@ -21,19 +22,19 @@ router.post(
   createCourse
 );
 
-// Get all courses — Admin and Teacher
+// Get all courses — Admin, Teacher and Student
 router.get(
   "/",
   protect,
-  authorizeRoles("admin", "teacher"),
+  authorizeRoles("admin", "teacher", "student"),
   getCourses
 );
 
-// Get single course — Admin and Teacher
+// Get single course — Admin, Teacher and Student
 router.get(
   "/:id",
   protect,
-  authorizeRoles("admin", "teacher"),
+  authorizeRoles("admin", "teacher", "student"),
   getCourseById
 );
 

@@ -1,4 +1,6 @@
+
 const Attendance = require("../models/Attendance");
+const Student = require("../models/Student");
 
 // Create Attendance
 const createAttendance = async (req, res) => {
@@ -49,6 +51,35 @@ const getAttendances = async (req, res) => {
     const attendances = await Attendance.find()
       .populate("student", "studentId name email")
       .populate("course", "courseCode courseName credit");
+
+    res.status(200).json(attendances);
+  } catch (error) {
+    res.status(500).json({
+      message: "Server error",
+      error: error.message,
+    });
+  }
+};
+
+// Get logged-in student's attendance only
+const getMyAttendance = async (req, res) => {
+  try {
+    const student = await Student.findOne({
+      user: req.user.id,
+    });
+
+    if (!student) {
+      return res.status(404).json({
+        message: "Student profile not found",
+      });
+    }
+
+    const attendances = await Attendance.find({
+      student: student._id,
+    })
+      .populate("course", "courseCode courseName credit")
+      .populate("student", "studentId name email")
+      .sort({ date: -1 });
 
     res.status(200).json(attendances);
   } catch (error) {
@@ -141,6 +172,7 @@ const deleteAttendance = async (req, res) => {
 module.exports = {
   createAttendance,
   getAttendances,
+  getMyAttendance,
   getAttendanceById,
   updateAttendance,
   deleteAttendance,

@@ -1,8 +1,10 @@
+
 const express = require("express");
 
 const {
   createEnrollment,
   getEnrollments,
+  getMyEnrollments,
   getEnrollmentById,
   updateEnrollment,
   deleteEnrollment,
@@ -12,6 +14,14 @@ const protect = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
 
 const router = express.Router();
+
+// IMPORTANT: Keep /my before /:id
+router.get(
+  "/my",
+  protect,
+  authorizeRoles("student"),
+  getMyEnrollments
+);
 
 // Create enrollment — Admin only
 router.post(

@@ -1,59 +1,139 @@
 import { useState } from "react";
-import "../../styles/login.css";
+import { useNavigate } from "react-router-dom";
+import api from "../../services/api";
+import "../../styles/auth.css";
+
 
 function Login() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const navigate = useNavigate();
 
-  const handleSubmit = (event) => {
+  const [formData, setFormData] = useState({
+    email: "",
+    password: "",
+  });
+
+  const [loading, setLoading] = useState(false);
+
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+  };
+
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
-    if (!email || !password) {
-      alert("Please enter email and password.");
+    if (!formData.email || !formData.password) {
+      alert("Email and password are required");
       return;
     }
 
-    alert("Login API will be connected later.");
+    try {
+      setLoading(true);
+
+      console.log("LOGIN REQUEST:", {
+        email: formData.email,
+      });
+
+      const response = await api.post("/auth/login", {
+        email: formData.email,
+        password: formData.password,
+      });
+
+      console.log("LOGIN SUCCESS:", response.data);
+
+      const { token, user } = response.data;
+
+      if (!token) {
+        alert("Login failed: Token was not received");
+        return;
+      }
+
+      localStorage.setItem("token", token);
+
+      if (user) {
+        localStorage.setItem("user", JSON.stringify(user));
+      }
+
+      alert("Login successful!");
+
+      if (user?.role === "admin") {
+        navigate("/admin/dashboard");
+      } else if (user?.role === "teacher") {
+        navigate("/teacher/dashboard");
+      } else if (user?.role === "student") {
+        navigate("/student/dashboard");
+      } else {
+        navigate("/");
+      }
+    } catch (error) {
+      console.error("LOGIN ERROR:", error);
+      console.error("LOGIN ERROR RESPONSE:", error.response?.data);
+      console.error("LOGIN ERROR STATUS:", error.response?.status);
+
+      if (error.response) {
+        alert(
+          error.response.data?.message ||
+            `Login failed. Server status: ${error.response.status}`
+        );
+      } else if (error.request) {
+        alert(
+          "Cannot connect to backend server. Please check backend server and IP address."
+        );
+      } else {
+        alert("Login error: " + error.message);
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <main className="login-page">
-      <section className="login-card">
-        <div className="brand">
-          <span className="brand-icon">SM</span>
-          <div>
-            <h1>Student Management System</h1>
-            <p>Sign in to continue</p>
-          </div>
-        </div>
+    <div className="auth-page">
+      <div className="auth-card">
+        <h1>Student Management System</h1>
+
+        <h2>Login</h2>
 
         <form onSubmit={handleSubmit}>
-          <label htmlFor="email">Email address</label>
-          <input
-            id="email"
-            type="email"
-            placeholder="example@email.com"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
+          <div className="form-group">
+            <label>Email</label>
 
-          <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            type="password"
-            placeholder="Enter your password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
+            <input
+              type="email"
+              name="email"
+              value={formData.email}
+              onChange={handleChange}
+              placeholder="Enter your email"
+              required
+            />
+          </div>
 
-          <button type="submit">Sign In</button>
+          <div className="form-group">
+            <label>Password</label>
+
+            <input
+              type="password"
+              name="password"
+              value={formData.password}
+              onChange={handleChange}
+              placeholder="Enter your password"
+              required
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+          >
+            {loading ? "Logging in..." : "Login"}
+          </button>
         </form>
-
-        <p className="login-note">
-          Use your Student, Teacher, or Administrator account.
-        </p>
-      </section>
-    </main>
+      </div>
+    </div>
   );
 }
 

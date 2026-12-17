@@ -1,18 +1,20 @@
 const mongoose = require("mongoose");
 
 const connectDB = async () => {
-  try {
-    await mongoose.connect(process.env.MONGO_URI, {
-      serverSelectionTimeoutMS: 10000,
-    });
-
-    console.log("MongoDB Connected Successfully");
-    console.log("MongoDB Ready State:", mongoose.connection.readyState);
-  } catch (error) {
-    console.error("MongoDB Connection Failed:", error.message);
-    console.error("ERROR NAME:", error.name);
-    process.exit(1);
+  if (mongoose.connection.readyState === 1) {
+    return;
   }
+
+  if (mongoose.connection.readyState === 2) {
+    return mongoose.connection.asPromise();
+  }
+
+  if (!process.env.MONGO_URI) {
+    throw new Error("MONGO_URI is not configured");
+  }
+
+  await mongoose.connect(process.env.MONGO_URI);
+  console.log("MongoDB Connected Successfully");
 };
 
 module.exports = connectDB;

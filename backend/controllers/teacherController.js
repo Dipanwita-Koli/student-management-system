@@ -1,13 +1,18 @@
-const Teacher = require("../models/Teacher");
 
-// Create Teacher
+const Teacher = require("../models/Teacher");
+const User = require("../models/User");
+const bcrypt = require("bcryptjs");
+
+// CREATE TEACHER
 const createTeacher = async (req, res) => {
+  let createdUser = null;
+
   try {
     const {
-      user,
       teacherId,
       name,
       email,
+      password,
       phone,
       department,
       designation,
@@ -15,7 +20,6 @@ const createTeacher = async (req, res) => {
     } = req.body;
 
     if (
-      !user ||
       !teacherId ||
       !name ||
       !email ||
@@ -27,56 +31,116 @@ const createTeacher = async (req, res) => {
       });
     }
 
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Check duplicate teacher ID or email
     const existingTeacher = await Teacher.findOne({
-      $or: [{ teacherId }, { email }, { user }],
+      $or: [
+        { teacherId: teacherId.trim() },
+        { email: normalizedEmail },
+      ],
     });
 
     if (existingTeacher) {
       return res.status(400).json({
-        message: "Teacher already exists",
+        message: "Teacher ID or email already exists",
       });
     }
 
+    // Check whether a user account already exists
+    let user = await User.findOne({
+      email: normalizedEmail,
+    });
+
+    if (user) {
+      if (user.role !== "teacher") {
+        return res.status(400).json({
+          message: "This email is already registered with another role",
+        });
+      }
+
+      const linkedTeacher = await Teacher.findOne({
+        user: user._id,
+      });
+
+      if (linkedTeacher) {
+        return res.status(400).json({
+          message: "This user already has a teacher profile",
+        });
+      }
+    } else {
+      if (!password || password.length < 8) {
+        return res.status(400).json({
+          message: "Password must be at least 8 characters long",
+        });
+      }
+
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      user = await User.create({
+        name: name.trim(),
+        email: normalizedEmail,
+        password: hashedPassword,
+        role: "teacher",
+      });
+
+      createdUser = user;
+    }
+
+    // Create teacher profile with its own user account
     const teacher = await Teacher.create({
-      user,
-      teacherId,
-      name,
-      email,
+      user: user._id,
+      teacherId: teacherId.trim(),
+      name: name.trim(),
+      email: normalizedEmail,
       phone,
       department,
-      designation,
+      designation: designation.trim(),
       specialization,
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       message: "Teacher created successfully",
       teacher,
     });
   } catch (error) {
-    res.status(500).json({
+    // Roll back newly created user if teacher creation fails
+    if (createdUser) {
+      await User.findByIdAndDelete(createdUser._id).catch(() => {});
+    }
+
+    console.error("Create teacher error:", error);
+
+    if (error.code === 11000) {
+      return res.status(400).json({
+        message: "Teacher ID, email, or user already exists",
+      });
+    }
+
+    return res.status(500).json({
       message: "Server error",
       error: error.message,
     });
   }
 };
 
-// Get all teachers
+// GET ALL TEACHERS
 const getTeachers = async (req, res) => {
   try {
     const teachers = await Teacher.find()
       .populate("user", "name email role")
       .populate("department", "name code");
 
-    res.status(200).json(teachers);
+    return res.status(200).json(teachers);
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       message: "Server error",
       error: error.message,
     });
   }
 };
 
-// Get single teacher
+// GET SINGLE TEACHER
 const getTeacherById = async (req, res) => {
   try {
     const teacher = await Teacher.findById(req.params.id)
@@ -89,16 +153,16 @@ const getTeacherById = async (req, res) => {
       });
     }
 
-    res.status(200).json(teacher);
+    return res.status(200).json(teacher);
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       message: "Server error",
       error: error.message,
     });
   }
 };
 
-// Update Teacher
+// UPDATE TEACHER
 const updateTeacher = async (req, res) => {
   try {
     const {
@@ -119,29 +183,81 @@ const updateTeacher = async (req, res) => {
       });
     }
 
-    if (teacherId) teacher.teacherId = teacherId;
-    if (name) teacher.name = name;
-    if (email) teacher.email = email;
-    if (phone) teacher.phone = phone;
+    const normalizedEmail = email
+      ? email.trim().toLowerCase()
+      : teacher.email;
+
+    // Prevent duplicate teacher ID or email
+    const duplicateTeacher = await Teacher.findOne({
+      _id: { $ne: teacher._id },
+      $or: [
+        { teacherId: teacherId || teacher.teacherId },
+        { email: normalizedEmail },
+      ],
+    });
+
+    if (duplicateTeacher) {
+      return res.status(400).json({
+        message: "Another teacher already uses this ID or email",
+      });
+    }
+
+    // Check email availability in User collection
+    const linkedUser = await User.findById(teacher.user);
+
+    if (linkedUser && linkedUser.role === "teacher") {
+      const existingUser = await User.findOne({
+        email: normalizedEmail,
+        _id: { $ne: linkedUser._id },
+      });
+
+      if (existingUser) {
+        return res.status(400).json({
+          message: "This email is already registered",
+        });
+      }
+    }
+
+    if (teacherId) teacher.teacherId = teacherId.trim();
+    if (name) teacher.name = name.trim();
+    if (email) teacher.email = normalizedEmail;
+    if (phone !== undefined) teacher.phone = phone;
     if (department) teacher.department = department;
-    if (designation) teacher.designation = designation;
-    if (specialization) teacher.specialization = specialization;
+    if (designation) teacher.designation = designation.trim();
+    if (specialization !== undefined) {
+      teacher.specialization = specialization;
+    }
 
     await teacher.save();
 
-    res.status(200).json({
+    // Keep the linked teacher login account synchronized
+    if (linkedUser && linkedUser.role === "teacher") {
+      linkedUser.name = teacher.name;
+      linkedUser.email = teacher.email;
+      await linkedUser.save();
+    }
+
+    return res.status(200).json({
       message: "Teacher updated successfully",
       teacher,
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Update teacher error:", error);
+
+    if (error.code === 11000) {
+      return res.status(400).json({
+        message: "Teacher ID or email already exists",
+      });
+    }
+
+    return res.status(500).json({
       message: "Server error",
       error: error.message,
     });
   }
 };
 
-// Delete Teacher
+// DELETE TEACHER
 const deleteTeacher = async (req, res) => {
   try {
     const teacher = await Teacher.findById(req.params.id);
@@ -154,11 +270,11 @@ const deleteTeacher = async (req, res) => {
 
     await Teacher.findByIdAndDelete(req.params.id);
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "Teacher deleted successfully",
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       message: "Server error",
       error: error.message,
     });

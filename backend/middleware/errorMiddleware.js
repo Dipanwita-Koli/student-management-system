@@ -1,8 +1,14 @@
-const errorMiddleware = (err, req, res, next) => {
-  console.error("Error:", err.message);
 
-  res.status(err.statusCode || 500).json({
-    message: err.message || "Server error",
+const errorMiddleware = (err, req, res, next) => {
+  console.error("Error:", err);
+
+  const statusCode = err.statusCode || 500;
+
+  res.status(statusCode).json({
+    message:
+      statusCode === 500
+        ? "Internal server error"
+        : err.message || "Something went wrong",
   });
 };
 

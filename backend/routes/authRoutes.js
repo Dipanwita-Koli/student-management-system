@@ -7,6 +7,11 @@ const {
   loginUser,
 } = require("../controllers/authController");
 
+const {
+  loginLimiter,
+  registerLimiter,
+} = require("../middleware/rateLimitMiddleware");;
+
 const router = express.Router();
 
 // Check validation errors
@@ -23,31 +28,46 @@ const checkValidation = (req, res, next) => {
   next();
 };
 
-// Register validation
+// Register validation and rate limiting
 router.post(
   "/register",
+  registerLimiter,
   [
-    body("name").isString().trim().notEmpty()
+    body("name")
+      .isString()
+      .trim()
+      .notEmpty()
       .withMessage("Name is required"),
 
-    body("email").isString().trim().isEmail()
+    body("email")
+      .isString()
+      .trim()
+      .isEmail()
       .withMessage("Valid email is required"),
 
-    body("password").isString().isLength({ min: 6 })
+    body("password")
+      .isString()
+      .isLength({ min: 6 })
       .withMessage("Password must be at least 6 characters long"),
   ],
   checkValidation,
   registerUser
 );
 
-// Login validation
+// Login validation and rate limiting
 router.post(
   "/login",
+  loginLimiter,
   [
-    body("email").isString().trim().isEmail()
+    body("email")
+      .isString()
+      .trim()
+      .isEmail()
       .withMessage("Valid email is required"),
 
-    body("password").isString().notEmpty()
+    body("password")
+      .isString()
+      .notEmpty()
       .withMessage("Password is required"),
   ],
   checkValidation,

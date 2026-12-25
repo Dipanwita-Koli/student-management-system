@@ -4,18 +4,23 @@ const cors = require("cors");
 const dotenv = require("dotenv");
 const connectDB = require("./config/db");
 
+const {
+  errorMiddleware,
+  notFoundMiddleware,
+} = require("./middleware/errorMiddleware");
+
 dotenv.config();
 
 const app = express();
 
-// ALLOWED FRONTEND ORIGINS
+// Allowed frontend origins
 const allowedOrigins = [
   "http://localhost:5173",
   "http://localhost:5174",
   "https://student-management-system-theta-bay.vercel.app",
 ];
 
-// CORS CONFIGURATION
+// CORS configuration
 const corsOptions = {
   origin: (origin, callback) => {
     if (!origin || allowedOrigins.includes(origin)) {
@@ -30,10 +35,9 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions));
-
 app.use(express.json());
 
-// ROUTES
+// Routes
 const authRoutes = require("./routes/authRoutes");
 const departmentRoutes = require("./routes/departmentRoutes");
 const studentRoutes = require("./routes/studentRoutes");
@@ -43,14 +47,14 @@ const enrollmentRoutes = require("./routes/enrollmentRoutes");
 const attendanceRoutes = require("./routes/attendanceRoutes");
 const resultRoutes = require("./routes/resultRoutes");
 
-// ROOT ROUTE
+// Root route
 app.get("/", (req, res) => {
   res.json({
     message: "Student Management System API is running",
   });
 });
 
-// DATABASE CONNECTION
+// Database connection
 app.use(async (req, res, next) => {
   try {
     await connectDB();
@@ -60,7 +64,7 @@ app.use(async (req, res, next) => {
   }
 });
 
-// API ROUTES
+// API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/departments", departmentRoutes);
 app.use("/api/students", studentRoutes);
@@ -70,10 +74,16 @@ app.use("/api/enrollments", enrollmentRoutes);
 app.use("/api/attendance", attendanceRoutes);
 app.use("/api/results", resultRoutes);
 
-// EXPORT APP
+// Handle unknown routes
+app.use(notFoundMiddleware);
+
+// Global error handler (must be last)
+app.use(errorMiddleware);
+
+// Export app
 module.exports = app;
 
-// START SERVER
+// Start server
 if (require.main === module) {
   const PORT = process.env.PORT || 5000;
 

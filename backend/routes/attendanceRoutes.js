@@ -1,7 +1,9 @@
-
 const express = require("express");
 
 const {
+  getMyCourses,
+  getCourseStudents,
+  createBulkAttendance,
   createAttendance,
   getAttendances,
   getMyAttendance,
@@ -15,7 +17,7 @@ const authorizeRoles = require("../middleware/roleMiddleware");
 
 const router = express.Router();
 
-// Student — Own attendance
+// Student: view own attendance
 router.get(
   "/my",
   protect,
@@ -23,7 +25,31 @@ router.get(
   getMyAttendance
 );
 
-// Create attendance — Admin and Teacher
+// Teacher: view assigned courses
+router.get(
+  "/my-courses",
+  protect,
+  authorizeRoles("teacher"),
+  getMyCourses
+);
+
+// Teacher: view enrolled students of a course
+router.get(
+  "/course/:courseId/students",
+  protect,
+  authorizeRoles("teacher"),
+  getCourseStudents
+);
+
+// Teacher/Admin: save attendance for a whole course
+router.post(
+  "/bulk",
+  protect,
+  authorizeRoles("admin", "teacher"),
+  createBulkAttendance
+);
+
+// Teacher/Admin: existing single-record API
 router.post(
   "/",
   protect,
@@ -31,7 +57,7 @@ router.post(
   createAttendance
 );
 
-// Get all attendance — Admin and Teacher
+// Teacher/Admin: get attendance records
 router.get(
   "/",
   protect,
@@ -39,7 +65,7 @@ router.get(
   getAttendances
 );
 
-// Get single attendance — Admin and Teacher
+// Teacher/Admin: get one record
 router.get(
   "/:id",
   protect,
@@ -47,7 +73,7 @@ router.get(
   getAttendanceById
 );
 
-// Update attendance — Admin and Teacher
+// Teacher/Admin: update own accessible record
 router.put(
   "/:id",
   protect,
@@ -55,11 +81,11 @@ router.put(
   updateAttendance
 );
 
-// Delete attendance — Admin only
+// Teacher/Admin: delete own accessible record
 router.delete(
   "/:id",
   protect,
-  authorizeRoles("admin"),
+  authorizeRoles("admin", "teacher"),
   deleteAttendance
 );
 

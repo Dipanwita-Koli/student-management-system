@@ -1,72 +1,75 @@
+
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "../../styles/dashboard.css";
 import api from "../../services/api";
 
-const emptyForm = {
-  student: "",
-  course: "",
-  date: "",
-  status: "present",
-  remarks: "",
+const today = () => {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const getArray = (data, key) => {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.[key])) return data[key];
+  return [];
+};
+
+const getDateKey = (date) => {
+  if (!date) return "";
+  return new Date(date).toISOString().slice(0, 10);
+};
+
+const getStudentId = (record) => {
+  return typeof record.student === "object"
+    ? record.student?._id
+    : record.student;
 };
 
 function Attendance() {
   const navigate = useNavigate();
 
-  const [attendances, setAttendances] = useState([]);
-  const [students, setStudents] = useState([]);
   const [courses, setCourses] = useState([]);
+  const [selectedCourse, setSelectedCourse] = useState("");
+  const [students, setStudents] = useState([]);
+  const [attendances, setAttendances] = useState([]);
+
+  const [date, setDate] = useState(today());
+  const [statuses, setStatuses] = useState({});
+  const [remarks, setRemarks] = useState({});
 
   const [search, setSearch] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [editingAttendance, setEditingAttendance] = useState(null);
-  const [formData, setFormData] = useState(emptyForm);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  // =========================
-  // FETCH DATA
-  // =========================
-  const fetchData = async () => {
+  const [editingAttendance, setEditingAttendance] = useState(null);
+  const [editData, setEditData] = useState({
+    status: "present",
+    remarks: "",
+  });
+
+  // Load assigned courses
+  const fetchCourses = async () => {
     try {
       setLoading(true);
 
-      const [
-        attendanceResponse,
-        studentsResponse,
-        coursesResponse,
-      ] = await Promise.all([
-        api.get("/attendance"),
-        api.get("/students"),
-        api.get("/courses"),
-      ]);
+      const response = await api.get("/attendance/my-courses");
+      const courseList = getArray(response.data, "courses");
 
-      setAttendances(
-        Array.isArray(attendanceResponse.data)
-          ? attendanceResponse.data
-          : attendanceResponse.data.attendances || []
-      );
+      setCourses(courseList);
 
-      setStudents(
-        Array.isArray(studentsResponse.data)
-          ? studentsResponse.data
-          : studentsResponse.data.students || []
-      );
-
-      setCourses(
-        Array.isArray(coursesResponse.data)
-          ? coursesResponse.data
-          : coursesResponse.data.courses || []
-      );
+      if (courseList.length > 0) {
+        setSelectedCourse(courseList[0]._id);
+      }
     } catch (error) {
-      console.error(
-        "Attendance API error:",
-        error
-      );
+      console.error("Course loading error:", error);
 
       alert(
         error.response?.data?.message ||
-          "Failed to load attendance data"
+        "Failed to load assigned courses"
       );
     } finally {
       setLoading(false);
@@ -74,231 +77,276 @@ function Attendance() {
   };
 
   useEffect(() => {
-    fetchData();
+    fetchCourses();
   }, []);
 
-  // =========================
-  // SEARCH
-  // =========================
-  const filteredAttendances = useMemo(() => {
-    const query = search
-      .trim()
-      .toLowerCase();
-
-    if (!query) {
-      return attendances;
-    }
-
-    return attendances.filter((attendance) => {
-      const studentText =
-        typeof attendance.student === "object"
-          ? `
-              ${attendance.student?.studentId || ""}
-              ${attendance.student?.name || ""}
-              ${attendance.student?.email || ""}
-            `
-          : "";
-
-      const courseText =
-        typeof attendance.course === "object"
-          ? `
-              ${attendance.course?.courseCode || ""}
-              ${attendance.course?.courseName || ""}
-            `
-          : "";
-
-      return `
-        ${studentText}
-        ${courseText}
-        ${attendance.status || ""}
-        ${attendance.remarks || ""}
-      `
-        .toLowerCase()
-        .includes(query);
-    });
-  }, [attendances, search]);
-
-  // =========================
-  // ADD FORM
-  // =========================
-  const openAddForm = () => {
-    setEditingAttendance(null);
-    setFormData(emptyForm);
-    setShowForm(true);
-  };
-
-  // =========================
-  // EDIT FORM
-  // =========================
-  const openEditForm = (attendance) => {
-    setEditingAttendance(attendance);
-
-    const formattedDate = attendance.date
-      ? new Date(attendance.date)
-          .toISOString()
-          .split("T")[0]
-      : "";
-
-    setFormData({
-      student:
-        typeof attendance.student === "object"
-          ? attendance.student?._id || ""
-          : attendance.student || "",
-
-      course:
-        typeof attendance.course === "object"
-          ? attendance.course?._id || ""
-          : attendance.course || "",
-
-      date: formattedDate,
-      status: attendance.status || "present",
-      remarks: attendance.remarks || "",
-    });
-
-    setShowForm(true);
-  };
-
-  // =========================
-  // CLOSE FORM
-  // =========================
-  const closeForm = () => {
-    setShowForm(false);
-    setEditingAttendance(null);
-    setFormData(emptyForm);
-  };
-
-  // =========================
-  // INPUT CHANGE
-  // =========================
-  const handleChange = (event) => {
-    const { name, value } = event.target;
-
-    setFormData((current) => ({
-      ...current,
-      [name]: value,
-    }));
-  };
-
-  // =========================
-  // CREATE / UPDATE
-  // =========================
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-
-    const attendanceData = {
-      student: formData.student,
-      course: formData.course,
-      date: formData.date,
-      status: formData.status,
-      remarks: formData.remarks,
-    };
-
-    try {
-      if (editingAttendance) {
-        await api.put(
-          `/attendance/${editingAttendance._id}`,
-          attendanceData
-        );
-
-        alert("Attendance updated successfully");
-      } else {
-        await api.post(
-          "/attendance",
-          attendanceData
-        );
-
-        alert("Attendance created successfully");
-      }
-
-      closeForm();
-      fetchData();
-    } catch (error) {
-      console.error(
-        "Attendance save error:",
-        error
-      );
-
-      alert(
-        error.response?.data?.message ||
-          error.response?.data?.error ||
-          "Failed to save attendance"
-      );
-    }
-  };
-
-  // =========================
-  // DELETE
-  // =========================
-  const deleteAttendance = async (id) => {
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this attendance record?"
-    );
-
-    if (!confirmed) {
+  // Load selected course students and attendance
+  const fetchCourseData = async () => {
+    if (!selectedCourse) {
+      setStudents([]);
+      setAttendances([]);
+      setStatuses({});
+      setRemarks({});
       return;
     }
 
     try {
-      await api.delete(`/attendance/${id}`);
+      setLoading(true);
 
-      alert(
-        "Attendance deleted successfully"
+      const [studentResponse, attendanceResponse] =
+        await Promise.all([
+          api.get(
+            `/attendance/course/${selectedCourse}/students`
+          ),
+          api.get("/attendance", {
+            params: { course: selectedCourse },
+          }),
+        ]);
+
+      const studentList = getArray(
+        studentResponse.data,
+        "students"
       );
 
-      fetchData();
+      const attendanceList = getArray(
+        attendanceResponse.data,
+        "attendances"
+      );
+
+      const dailyRecords = attendanceList.filter(
+        (item) => getDateKey(item.date) === date
+      );
+
+      setStudents(studentList);
+      setAttendances(dailyRecords);
+
+      const savedStatuses = {};
+      const savedRemarks = {};
+
+      dailyRecords.forEach((record) => {
+        const studentId = getStudentId(record);
+
+        if (studentId) {
+          savedStatuses[studentId] = record.status;
+          savedRemarks[studentId] = record.remarks || "";
+        }
+      });
+
+      setStatuses(savedStatuses);
+      setRemarks(savedRemarks);
     } catch (error) {
-      console.error(
-        "Attendance delete error:",
-        error
-      );
+      console.error("Attendance loading error:", error);
+
+      setStudents([]);
+      setAttendances([]);
 
       alert(
         error.response?.data?.message ||
-          "Failed to delete attendance"
+        "Failed to load course attendance"
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchCourseData();
+  }, [selectedCourse, date]);
+
+  // Find attendance for one student
+  const getAttendanceForStudent = (studentId) => {
+    return attendances.find(
+      (item) =>
+        String(getStudentId(item)) === String(studentId)
+    );
+  };
+
+  // Students without saved attendance
+  const unmarkedStudents = useMemo(() => {
+    return students.filter(
+      (student) =>
+        !attendances.some(
+          (record) =>
+            String(getStudentId(record)) === String(student._id)
+        )
+    );
+  }, [students, attendances]);
+
+  // Search students
+  const filteredStudents = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    if (!query) return students;
+
+    return students.filter((student) =>
+      `${student.name || ""} ${student.studentId || ""} ${
+        student.email || ""
+      }`
+        .toLowerCase()
+        .includes(query)
+    );
+  }, [students, search]);
+
+  // Change status
+  const handleStatusChange = (studentId, value) => {
+    setStatuses((current) => ({
+      ...current,
+      [studentId]: value,
+    }));
+  };
+
+  // Change remarks
+  const handleRemarksChange = (studentId, value) => {
+    setRemarks((current) => ({
+      ...current,
+      [studentId]: value,
+    }));
+  };
+
+  // Save attendance for new students only
+  const handleSaveAttendance = async () => {
+    if (!selectedCourse || !date) {
+      alert("Please select a course and date.");
+      return;
+    }
+
+    if (unmarkedStudents.length === 0) {
+      alert("All students already have attendance records.");
+      return;
+    }
+
+    const allMarked = unmarkedStudents.every(
+      (student) => statuses[student._id]
+    );
+
+    if (!allMarked) {
+      alert(
+        "Please select Present or Absent for every new student."
+      );
+      return;
+    }
+
+    const records = unmarkedStudents.map((student) => ({
+      student: student._id,
+      status: statuses[student._id],
+      remarks: remarks[student._id] || "",
+    }));
+
+    try {
+      setSaving(true);
+
+      await api.post("/attendance/bulk", {
+        course: selectedCourse,
+        date,
+        records,
+      });
+
+      alert("Attendance saved successfully!");
+
+      await fetchCourseData();
+    } catch (error) {
+      console.error("Attendance save error:", error);
+
+      alert(
+        error.response?.data?.message ||
+        "Failed to save attendance"
+      );
+
+      await fetchCourseData();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Open edit form
+  const openEditForm = (attendance) => {
+    setEditingAttendance(attendance);
+
+    setEditData({
+      status: attendance.status || "present",
+      remarks: attendance.remarks || "",
+    });
+  };
+
+  // Update attendance
+  const handleUpdateAttendance = async (event) => {
+    event.preventDefault();
+
+    try {
+      await api.put(
+        `/attendance/${editingAttendance._id}`,
+        editData
+      );
+
+      alert("Attendance updated successfully!");
+
+      setEditingAttendance(null);
+      await fetchCourseData();
+    } catch (error) {
+      console.error("Attendance update error:", error);
+
+      alert(
+        error.response?.data?.message ||
+        "Failed to update attendance"
       );
     }
   };
 
-  // =========================
-  // DATE FORMAT
-  // =========================
-  const formatDate = (date) => {
-    if (!date) return "N/A";
+  // Delete attendance
+  const handleDeleteAttendance = async (id) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this attendance record?"
+    );
 
-    return new Date(
-      date
-    ).toLocaleDateString();
+    if (!confirmed) return;
+
+    try {
+      await api.delete(`/attendance/${id}`);
+
+      alert("Attendance deleted successfully!");
+
+      await fetchCourseData();
+    } catch (error) {
+      console.error("Attendance delete error:", error);
+
+      alert(
+        error.response?.data?.message ||
+        "Failed to delete attendance"
+      );
+    }
   };
 
-  // =========================
-  // LOGOUT
-  // =========================
+  // Logout
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
-
     navigate("/");
   };
 
+  const alreadySaved = attendances.length > 0;
+
+  const presentCount = attendances.filter(
+    (item) => item.status === "present"
+  ).length;
+
+  const absentCount = attendances.filter(
+    (item) => item.status === "absent"
+  ).length;
+
+  const allNewStudentsMarked =
+    unmarkedStudents.length > 0 &&
+    unmarkedStudents.every(
+      (student) => statuses[student._id]
+    );
+
   return (
     <main className="dashboard-page">
-
-      {/* ========================= */}
-      {/* TEACHER SIDEBAR */}
-      {/* ========================= */}
-
       <aside className="sidebar">
+        <div className="sidebar-brand">SM</div>
 
-        <div className="sidebar-brand">
-          SM
-        </div>
-
-        <h2>
-          Teacher Panel
-        </h2>
+        <h2>Teacher Panel</h2>
 
         <nav>
-
           <Link to="/teacher/dashboard">
             Dashboard
           </Link>
@@ -330,359 +378,301 @@ function Attendance() {
           >
             Logout
           </button>
-
         </nav>
-
       </aside>
 
-      {/* ========================= */}
-      {/* MAIN CONTENT */}
-      {/* ========================= */}
-
       <section className="dashboard-content">
-
         <header className="page-title">
-
           <div>
-
             <p className="welcome-text">
               Teacher Portal
             </p>
 
-            <h1>
-              Attendance Management
-            </h1>
-
+            <h1>Attendance Management</h1>
           </div>
-
-          <button onClick={openAddForm}>
-            + Add Attendance
-          </button>
-
         </header>
 
-        {/* ========================= */}
-        {/* TABLE */}
-        {/* ========================= */}
-
+        {/* Course and date */}
         <section className="table-card">
-
           <div className="table-toolbar">
-
             <div>
-
-              <h2>
-                Attendance Records
-              </h2>
+              <h2>Select Course & Date</h2>
 
               <p className="table-count">
-
-                {filteredAttendances.length}{" "}
-                record
-                {filteredAttendances.length !== 1
-                  ? "s"
-                  : ""}{" "}
-                shown
-
+                Select one of your assigned courses.
               </p>
+            </div>
+          </div>
 
+          <div className="form-grid">
+            <label>
+              Course
+
+              <select
+                value={selectedCourse}
+                onChange={(event) =>
+                  setSelectedCourse(event.target.value)
+                }
+                disabled={courses.length === 0}
+              >
+                <option value="">
+                  Select Course
+                </option>
+
+                {courses.map((course) => (
+                  <option
+                    key={course._id}
+                    value={course._id}
+                  >
+                    {course.courseCode} - {course.courseName}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Attendance Date
+
+              <input
+                type="date"
+                value={date}
+                onChange={(event) =>
+                  setDate(event.target.value)
+                }
+              />
+            </label>
+          </div>
+        </section>
+
+        {/* Summary */}
+        {alreadySaved && (
+          <section className="table-card">
+            <h2>Attendance Summary</h2>
+
+            <p>
+              Total: {attendances.length} |
+              Present: {presentCount} |
+              Absent: {absentCount}
+            </p>
+          </section>
+        )}
+
+        {/* Student table */}
+        <section className="table-card">
+          <div className="table-toolbar">
+            <div>
+              <h2>Enrolled Students</h2>
+
+              <p className="table-count">
+                {filteredStudents.length} students shown
+              </p>
             </div>
 
             <input
               type="search"
-              placeholder="Search student or course..."
+              placeholder="Search student..."
               value={search}
               onChange={(event) =>
                 setSearch(event.target.value)
               }
             />
-
           </div>
 
+          {alreadySaved && (
+            <p className="table-count">
+              Existing attendance is saved. You can edit or delete
+              existing records and save attendance for new students.
+            </p>
+          )}
+
           <div className="table-wrapper">
-
             <table>
-
               <thead>
-
                 <tr>
                   <th>Student ID</th>
                   <th>Student Name</th>
-                  <th>Course</th>
-                  <th>Date</th>
+                  <th>Email</th>
                   <th>Status</th>
                   <th>Remarks</th>
                   <th>Actions</th>
                 </tr>
-
               </thead>
 
               <tbody>
-
                 {loading ? (
-
                   <tr>
-                    <td
-                      colSpan="7"
-                      className="empty-state"
-                    >
+                    <td colSpan="6" className="empty-state">
                       Loading attendance...
                     </td>
                   </tr>
+                ) : !selectedCourse ? (
+                  <tr>
+                    <td colSpan="6" className="empty-state">
+                      No assigned course available.
+                    </td>
+                  </tr>
+                ) : filteredStudents.length === 0 ? (
+                  <tr>
+                    <td colSpan="6" className="empty-state">
+                      No enrolled students found.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredStudents.map((student) => {
+                    const record =
+                      getAttendanceForStudent(student._id);
 
-                ) : filteredAttendances.length > 0 ? (
-
-                  filteredAttendances.map(
-                    (attendance) => (
-
-                      <tr
-                        key={attendance._id}
-                      >
-
+                    return (
+                      <tr key={student._id}>
                         <td>
-                          {typeof attendance.student ===
-                          "object"
-                            ? attendance.student
-                                ?.studentId || "N/A"
-                            : "N/A"}
+                          {student.studentId || "N/A"}
                         </td>
 
                         <td>
-                          {typeof attendance.student ===
-                          "object"
-                            ? attendance.student
-                                ?.name || "N/A"
-                            : "N/A"}
+                          {student.name || "N/A"}
                         </td>
 
                         <td>
-                          {typeof attendance.course ===
-                          "object"
-                            ? `${attendance.course?.courseCode || ""} - ${attendance.course?.courseName || ""}`
-                            : "N/A"}
+                          {student.email || "N/A"}
                         </td>
 
                         <td>
-                          {formatDate(
-                            attendance.date
+                          {record ? (
+                            record.status
+                          ) : (
+                            <select
+                              value={statuses[student._id] || ""}
+                              onChange={(event) =>
+                                handleStatusChange(
+                                  student._id,
+                                  event.target.value
+                                )
+                              }
+                            >
+                              <option value="">
+                                Select Status
+                              </option>
+
+                              <option value="present">
+                                Present
+                              </option>
+
+                              <option value="absent">
+                                Absent
+                              </option>
+                            </select>
                           )}
                         </td>
 
                         <td>
-                          {attendance.status}
-                        </td>
-
-                        <td>
-                          {attendance.remarks ||
-                            "-"}
+                          {record ? (
+                            record.remarks || "-"
+                          ) : (
+                            <input
+                              type="text"
+                              placeholder="Optional"
+                              value={remarks[student._id] || ""}
+                              onChange={(event) =>
+                                handleRemarksChange(
+                                  student._id,
+                                  event.target.value
+                                )
+                              }
+                            />
+                          )}
                         </td>
 
                         <td className="table-actions">
+                          {record ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openEditForm(record)
+                                }
+                              >
+                                Edit
+                              </button>
 
-                          <button
-                            onClick={() =>
-                              openEditForm(
-                                attendance
-                              )
-                            }
-                          >
-                            Edit
-                          </button>
-
-                          <button
-                            className="delete-button"
-                            onClick={() =>
-                              deleteAttendance(
-                                attendance._id
-                              )
-                            }
-                          >
-                            Delete
-                          </button>
-
+                              <button
+                                type="button"
+                                className="delete-button"
+                                onClick={() =>
+                                  handleDeleteAttendance(record._id)
+                                }
+                              >
+                                Delete
+                              </button>
+                            </>
+                          ) : (
+                            <span>Not saved</span>
+                          )}
                         </td>
-
                       </tr>
-
-                    )
-                  )
-
-                ) : (
-
-                  <tr>
-
-                    <td
-                      colSpan="7"
-                      className="empty-state"
-                    >
-                      No attendance records found.
-                    </td>
-
-                  </tr>
-
+                    );
+                  })
                 )}
-
               </tbody>
-
             </table>
-
           </div>
 
+          {!loading && unmarkedStudents.length > 0 && (
+            <div className="form-actions">
+              <button
+                type="button"
+                onClick={handleSaveAttendance}
+                disabled={!allNewStudentsMarked || saving}
+              >
+                {saving
+                  ? "Saving..."
+                  : `Save Attendance (${unmarkedStudents.length} new)`}
+              </button>
+            </div>
+          )}
         </section>
 
-        {/* ========================= */}
-        {/* ADD / EDIT MODAL */}
-        {/* ========================= */}
-
-        {showForm && (
-
+        {/* Edit modal */}
+        {editingAttendance && (
           <div className="modal-overlay">
-
             <section className="student-form-card">
-
               <div className="form-header">
-
                 <div>
-
                   <p className="welcome-text">
-
-                    {editingAttendance
-                      ? "Update record"
-                      : "New record"}
-
+                    Update record
                   </p>
 
-                  <h2>
-
-                    {editingAttendance
-                      ? "Edit Attendance"
-                      : "Add Attendance"}
-
-                  </h2>
-
+                  <h2>Edit Attendance</h2>
                 </div>
 
                 <button
                   className="close-button"
                   type="button"
-                  onClick={closeForm}
+                  onClick={() =>
+                    setEditingAttendance(null)
+                  }
                 >
                   ×
                 </button>
-
               </div>
 
               <form
                 className="student-form"
-                onSubmit={handleSubmit}
+                onSubmit={handleUpdateAttendance}
               >
-
                 <div className="form-grid">
-
-                  {/* STUDENT */}
-
                   <label>
-
-                    Student
-
-                    <select
-                      name="student"
-                      value={formData.student}
-                      onChange={handleChange}
-                      required
-                    >
-
-                      <option value="">
-                        Select Student
-                      </option>
-
-                      {students.map(
-                        (student) => (
-
-                          <option
-                            key={student._id}
-                            value={student._id}
-                          >
-
-                            {student.name} (
-                            {student.studentId}
-                            )
-
-                          </option>
-
-                        )
-                      )}
-
-                    </select>
-
-                  </label>
-
-                  {/* COURSE */}
-
-                  <label>
-
-                    Course
-
-                    <select
-                      name="course"
-                      value={formData.course}
-                      onChange={handleChange}
-                      required
-                    >
-
-                      <option value="">
-                        Select Course
-                      </option>
-
-                      {courses.map(
-                        (course) => (
-
-                          <option
-                            key={course._id}
-                            value={course._id}
-                          >
-
-                            {course.courseCode} -{" "}
-                            {course.courseName}
-
-                          </option>
-
-                        )
-                      )}
-
-                    </select>
-
-                  </label>
-
-                  {/* DATE */}
-
-                  <label>
-
-                    Date
-
-                    <input
-                      type="date"
-                      name="date"
-                      value={formData.date}
-                      onChange={handleChange}
-                      required
-                    />
-
-                  </label>
-
-                  {/* STATUS */}
-
-                  <label>
-
                     Status
 
                     <select
-                      name="status"
-                      value={formData.status}
-                      onChange={handleChange}
+                      value={editData.status}
+                      onChange={(event) =>
+                        setEditData((current) => ({
+                          ...current,
+                          status: event.target.value,
+                        }))
+                      }
                       required
                     >
-
                       <option value="present">
                         Present
                       </option>
@@ -690,59 +680,46 @@ function Attendance() {
                       <option value="absent">
                         Absent
                       </option>
-
                     </select>
-
                   </label>
 
-                  {/* REMARKS */}
-
                   <label>
-
                     Remarks
 
                     <input
                       type="text"
-                      name="remarks"
-                      value={formData.remarks}
-                      onChange={handleChange}
+                      value={editData.remarks}
+                      onChange={(event) =>
+                        setEditData((current) => ({
+                          ...current,
+                          remarks: event.target.value,
+                        }))
+                      }
                       placeholder="Optional remarks"
                     />
-
                   </label>
-
                 </div>
 
                 <div className="form-actions">
-
                   <button
                     type="button"
                     className="cancel-button"
-                    onClick={closeForm}
+                    onClick={() =>
+                      setEditingAttendance(null)
+                    }
                   >
                     Cancel
                   </button>
 
                   <button type="submit">
-
-                    {editingAttendance
-                      ? "Update Attendance"
-                      : "Save Attendance"}
-
+                    Update Attendance
                   </button>
-
                 </div>
-
               </form>
-
             </section>
-
           </div>
-
         )}
-
       </section>
-
     </main>
   );
 }

@@ -4,45 +4,89 @@ import { useEffect, useState } from "react";
 import api from "../../services/api";
 import "../../styles/dashboard.css";
 
-const assignedCourses = [
-  {
-    code: "CSE-323",
-    title: "Web Programming Lab",
-    semester: "7th",
-    students: 32,
-  },
-  {
-    code: "CSE-321",
-    title: "Database Management Systems",
-    semester: "7th",
-    students: 35,
-  },
-];
-
 function TeacherDashboard() {
   const navigate = useNavigate();
 
+  const [courses, setCourses] = useState([]);
   const [totalStudents, setTotalStudents] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchStudents = async () => {
+    const fetchDashboardData = async () => {
       try {
-        const response = await api.get("/students");
+        // Get teacher's assigned courses
+        const courseResponse = await api.get(
+          "/attendance/my-courses"
+        );
 
-        const students = Array.isArray(response.data)
-          ? response.data
-          : response.data?.students || [];
+        const myCourses = Array.isArray(courseResponse.data)
+          ? courseResponse.data
+          : courseResponse.data?.courses || [];
 
-        setTotalStudents(students.length);
+        // Get enrolled students for each course
+        const courseData = await Promise.all(
+          myCourses.map(async (course) => {
+            const courseId = course._id || course.id;
+
+            try {
+              const studentResponse = await api.get(
+                `/attendance/course/${courseId}/students`
+              );
+
+              const students = Array.isArray(studentResponse.data)
+                ? studentResponse.data
+                : studentResponse.data?.students || [];
+
+              return {
+                ...course,
+                studentCount: students.length,
+                students,
+              };
+            } catch (error) {
+              console.error(
+                "Failed to load course students:",
+                error
+              );
+
+              return {
+                ...course,
+                studentCount: 0,
+                students: [],
+              };
+            }
+          })
+        );
+
+        setCourses(courseData);
+
+        // Count unique students
+        const uniqueStudents = new Set();
+
+        courseData.forEach((course) => {
+          course.students.forEach((student) => {
+            const studentId =
+              student._id ||
+              student.id ||
+              student.student?._id ||
+              student.student?.id;
+
+            if (studentId) {
+              uniqueStudents.add(String(studentId));
+            }
+          });
+        });
+
+        setTotalStudents(uniqueStudents.size);
       } catch (error) {
-        console.error("Failed to load students:", error);
+        console.error("Teacher dashboard error:", error);
+        setCourses([]);
+        setTotalStudents(0);
       } finally {
         setLoading(false);
       }
     };
 
-    fetchStudents();
+    fetchDashboardData();
   }, []);
 
   const handleLogout = () => {
@@ -102,7 +146,7 @@ function TeacherDashboard() {
         <div className="stats-grid teacher-stats">
           <article className="stat-card">
             <p>Assigned Courses</p>
-            <h2>{assignedCourses.length}</h2>
+            <h2>{loading ? "..." : courses.length}</h2>
           </article>
 
           <article className="stat-card">
@@ -140,23 +184,35 @@ function TeacherDashboard() {
               </thead>
 
               <tbody>
-                {assignedCourses.map((course) => (
-                  <tr key={course.code}>
-                    <td>{course.code}</td>
-                    <td>{course.title}</td>
-                    <td>{course.semester}</td>
-                    <td>{course.students}</td>
-                    <td className="table-actions">
-                      <button
-                        onClick={() =>
-                          navigate("/teacher/attendance")
-                        }
-                      >
-                        View Students
-                      </button>
+                {loading ? (
+                  <tr>
+                    <td colSpan="5">Loading courses...</td>
+                  </tr>
+                ) : courses.length === 0 ? (
+                  <tr>
+                    <td colSpan="5">
+                      No assigned courses found.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  courses.map((course) => (
+                    <tr key={course._id || course.id}>
+                      <td>{course.courseCode}</td>
+                      <td>{course.courseName}</td>
+                      <td>{course.semester || "N/A"}</td>
+                      <td>{course.studentCount}</td>
+                      <td className="table-actions">
+                        <button
+                          onClick={() =>
+                            navigate("/teacher/attendance")
+                          }
+                        >
+                          View Students
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
